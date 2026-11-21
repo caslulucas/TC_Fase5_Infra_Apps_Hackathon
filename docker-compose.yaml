@@ -1,0 +1,155 @@
+services:
+
+  ngo-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ngo_db
+      POSTGRES_USER: solidary
+      POSTGRES_PASSWORD: solidary
+    volumes:
+      - ngo-postgres-data:/var/lib/postgresql/data
+      - ./ngo-service/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U solidary -d ngo_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - solidarytech
+
+  donation-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: donation_db
+      POSTGRES_USER: solidary
+      POSTGRES_PASSWORD: solidary
+    volumes:
+      - donation-postgres-data:/var/lib/postgresql/data
+      - ./donation-service/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U solidary -d donation_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - solidarytech
+
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    command: >
+      -jar DynamoDBLocal.jar
+      -sharedDb
+      -inMemory
+    networks:
+      - solidarytech
+
+  elasticmq:
+      image: softwaremill/elasticmq-native:1.6.15
+      volumes:
+        - ./02-scripts/local/elasticmq/elasticmq.conf:/opt/elasticmq.conf:ro
+      command: ["-Dconfig.file=/opt/elasticmq.conf"]
+      ports:
+        - "9324:9324"
+      networks:
+        - solidarytech
+
+  aws-local-init:
+    image: amazon/aws-cli:latest
+    depends_on:
+      - dynamodb-local
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+    volumes:
+      - ./02-scripts/local/init-aws-local.sh:/init-aws-local.sh:ro
+    entrypoint: ["/bin/sh", "/init-aws-local.sh"]
+    networks:
+      - solidarytech
+
+  ngo-service:
+    build:
+      context: ./ngo-service
+    image: solidarytech/ngo-service:local
+    environment:
+      PORT: "8081"
+      DATABASE_URL: postgres://solidary:solidary@ngo-db:5432/ngo_db
+    ports:
+      - "8081:8081"
+    depends_on:
+      ngo-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8081/health/ready')"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s   
+    networks:
+      - solidarytech
+
+  donation-service:
+    build:
+      context: ./donation-service
+    image: solidarytech/donation-service:local
+    environment:
+      PORT: "8082"
+      DATABASE_URL: postgres://solidary:solidary@donation-db:5432/donation_db
+      AWS_REGION: us-east-1
+      AWS_SQS_ENDPOINT: http://elasticmq:9324
+      AWS_SQS_URL: http://elasticmq:9324/000000000000/solidary-donations
+    ports:
+      - "8082:8082"
+    depends_on:
+      donation-db:
+        condition: service_healthy
+      elasticmq:
+        condition: service_started
+    networks:
+      - solidarytech
+
+  volunteer-service:
+    build:
+      context: ./volunteer-service
+    image: solidarytech/volunteer-service:local
+    environment:
+      PORT: "8083"
+      AWS_REGION: us-east-1
+      AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
+      AWS_DYNAMODB_ENDPOINT: http://dynamodb-local:8000
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    ports:
+      - "8083:8083"
+    depends_on:
+      aws-local-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8083/health/ready')"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s    
+    networks:
+      - solidarytech
+
+networks:
+  solidarytech:
+    name: solidarytech-local
+
+volumes:
+  ngo-postgres-data:
+  donation-postgres-data:
+  
