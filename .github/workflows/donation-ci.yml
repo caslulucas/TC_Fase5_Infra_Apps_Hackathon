@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: "1.25.0"
+  GO_VERSION: "1.26.8"
   IMAGE_NAME: solidarytech/donation-service
   IMAGE_TAG: ci-${{ github.sha }}
 
