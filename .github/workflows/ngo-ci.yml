@@ -1,0 +1,145 @@
+name: NGO Service CI
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "ngo-service/**"
+      - ".github/workflows/ngo-ci.yml"
+
+  push:
+    branches:
+      - master
+    paths:
+      - "ngo-service/**"
+      - ".github/workflows/ngo-ci.yml"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ngo-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.14"
+  IMAGE_NAME: solidarytech/ngo-service
+  IMAGE_TAG: ci-${{ github.sha }}
+
+jobs:
+  quality-and-tests:
+    name: NGO | Tests, Lint and SAST
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            ngo-service/requirements.txt
+            ngo-service/requirements-dev.txt
+
+      - name: Upgrade pip
+        run: python -m pip install --upgrade pip
+
+      - name: Install development dependencies
+        run: pip install -r ngo-service/requirements-dev.txt
+
+      - name: Validate Python dependencies
+        run: python -m pip check
+
+      - name: Run unit tests
+        run: pytest -v ngo-service/tests
+
+      - name: Run Ruff
+        run: ruff check ngo-service
+
+      - name: Run Bandit SAST
+        run: bandit -r ngo-service -x ngo-service/tests
+
+  filesystem-security:
+    name: NGO | Repository Security Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Scan source for secrets and misconfigurations
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: fs
+          scan-ref: ngo-service
+          scanners: secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  container-security:
+    name: NGO | Build and Container Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs:
+      - quality-and-tests
+      - filesystem-security
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build NGO container image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ngo-service
+          file: ./ngo-service/Dockerfile
+          push: false
+          load: true
+          tags: ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=ngo-service
+          cache-to: type=gha,mode=max,scope=ngo-service
+
+      - name: Scan container image for critical vulnerabilities
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+          scan-type: image
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+          scan-type: image
+          format: cyclonedx
+          output: ngo-service-sbom.cdx.json
+
+      - name: Upload NGO SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: ngo-service-sbom
+          path: ngo-service-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 14
