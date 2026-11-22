@@ -6,9 +6,9 @@ import uuid
 
 import boto3
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
-
 
 logging.basicConfig(
     level=logging.INFO,
@@ -44,7 +44,7 @@ try:
     dynamodb = boto3.resource(**dynamodb_config)
     table = dynamodb.Table(DYNAMODB_TABLE)
     log.info("Tabela DynamoDB configurada: %s", DYNAMODB_TABLE)
-except Exception as exc:
+except (BotoCoreError, ClientError) as exc:
     log.critical("Falha ao configurar DynamoDB: %s", exc)
     sys.exit(1)
 
@@ -70,7 +70,7 @@ def readiness():
                 "dynamodb": "ok",
             }
         ), 200
-    except Exception as exc:
+    except (BotoCoreError, ClientError) as exc:
         log.error("DynamoDB indisponível: %s", exc)
         return jsonify(
             {
@@ -130,7 +130,7 @@ def register_volunteer():
 
         return jsonify(item), 201
 
-    except Exception as exc:
+    except (BotoCoreError, ClientError) as exc:
         log.error("Erro ao salvar voluntário no DynamoDB: %s", exc)
         return jsonify(
             {"error": "Erro interno ao processar dados"}
@@ -150,11 +150,12 @@ def get_volunteers_by_ngo(ngo_id):
 
         return jsonify(response.get("Items", [])), 200
 
-    except Exception as exc:
+    except (BotoCoreError, ClientError) as exc:
         log.error("Erro ao buscar voluntários no DynamoDB: %s", exc)
         return jsonify({"error": "Erro interno"}), 500
 
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "8083"))
-    app.run(host="0.0.0.0", port=port)
+    # Bind on all interfaces is required for container networking.
+    app.run(host="0.0.0.0", port=port)  # nosec B104

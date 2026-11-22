@@ -8,7 +8,6 @@ from flask import Flask, jsonify, request
 from psycopg2.extras import RealDictCursor
 from psycopg2.pool import SimpleConnectionPool
 
-
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(levelname)s - %(message)s",
@@ -32,7 +31,7 @@ try:
         dsn=DATABASE_URL,
     )
     log.info("Pool de conexões PostgreSQL configurado para ngo-service.")
-except Exception as exc:
+except psycopg2.Error as exc:
     log.critical("Erro ao configurar PostgreSQL: %s", exc)
     sys.exit(1)
 
@@ -71,7 +70,7 @@ def readiness():
             }
         ), 200
 
-    except Exception as exc:
+    except psycopg2.Error as exc:
         log.error("PostgreSQL indisponível: %s", exc)
 
         return jsonify(
@@ -141,7 +140,7 @@ def create_ngo():
             {"error": "E-mail já cadastrado"}
         ), 409
 
-    except Exception as exc:
+    except psycopg2.Error as exc:
         conn.rollback()
 
         log.error("Erro ao criar ONG: %s", exc)
@@ -170,7 +169,7 @@ def get_ngos():
 
         return jsonify(ngos), 200
 
-    except Exception as exc:
+    except psycopg2.Error as exc:
         log.error("Erro ao buscar ONGs: %s", exc)
 
         return jsonify({"error": "Erro interno"}), 500
@@ -181,4 +180,5 @@ def get_ngos():
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "8081"))
-    app.run(host="0.0.0.0", port=port)
+    # Bind on all interfaces is required for container networking.
+    app.run(host="0.0.0.0", port=port)  # nosec B104

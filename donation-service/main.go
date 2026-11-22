@@ -49,7 +49,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("Erro ao configurar conexão com banco de dados: %v", err)
 	}
-	defer db.Close()
+	defer func() {
+		if err := db.Close(); err != nil {
+			log.Printf("Erro ao fechar conexão com banco de dados: %v", err)
+		}
+	}()
 
 	if err := db.Ping(); err != nil {
 		log.Fatalf("Erro ao conectar ao banco de dados: %v", err)
@@ -81,7 +85,7 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	log.Printf("donation-service rodando na porta %s", port)
+	log.Println("donation-service iniciado")
 
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("Erro ao iniciar servidor HTTP: %v", err)
@@ -109,7 +113,7 @@ func configureSQS() (*sqs.SQS, string) {
 			WithEndpoint(endpoint).
 			WithCredentials(credentials.NewStaticCredentials("test", "test", ""))
 
-		log.Printf("Utilizando endpoint SQS customizado: %s", endpoint)
+		log.Println("Endpoint SQS customizado configurado.")
 	}
 
 	sess, err := session.NewSession(config)
@@ -270,7 +274,11 @@ func (a *App) listDonations(w http.ResponseWriter) {
 		return
 	}
 
-	defer rows.Close()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			log.Printf("Erro ao fechar resultado da consulta: %v", err)
+		}
+	}()
 
 	donations := []Donation{}
 

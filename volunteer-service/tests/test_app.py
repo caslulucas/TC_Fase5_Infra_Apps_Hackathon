@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
-
+from botocore.exceptions import ClientError
 
 APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
 
@@ -179,8 +179,14 @@ def test_register_volunteer_returns_500_when_dynamodb_fails(
 ):
     module, mock_table = volunteer_app
 
-    mock_table.put_item.side_effect = Exception(
-        "DynamoDB unavailable"
+    mock_table.put_item.side_effect = ClientError(
+        {
+            "Error": {
+                "Code": "500",
+                "Message": "DynamoDB unavailable",
+            }
+        },
+        "Operation",
     )
 
     client = module.app.test_client()
@@ -237,8 +243,14 @@ def test_get_volunteers_by_ngo_success(volunteer_app):
 def test_get_volunteers_by_ngo_returns_500_on_failure(volunteer_app):
     module, mock_table = volunteer_app
 
-    mock_table.query.side_effect = Exception(
-        "DynamoDB unavailable"
+    mock_table.query.side_effect = ClientError(
+        {
+            "Error": {
+                "Code": "500",
+                "Message": "DynamoDB unavailable",
+            }
+        },
+        "Operation",
     )
 
     client = module.app.test_client()
@@ -266,8 +278,14 @@ def test_readiness_returns_503_when_dynamodb_is_unavailable(
 ):
     module, mock_table = volunteer_app
 
-    mock_table.load.side_effect = Exception(
-        "DynamoDB unavailable"
+    mock_table.load.side_effect = ClientError(
+        {
+            "Error": {
+                "Code": "500",
+                "Message": "DynamoDB unavailable",
+            }
+        },
+        "Operation",
     )
 
     client = module.app.test_client()

@@ -6,7 +6,6 @@ from unittest.mock import MagicMock, patch
 import psycopg2
 import pytest
 
-
 APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
 
 
@@ -235,7 +234,9 @@ def test_readiness_success(ngo_app):
 def test_readiness_returns_503_when_database_is_unavailable(ngo_app):
     module, mock_pool = ngo_app
 
-    mock_pool.getconn.side_effect = Exception("database unavailable")
+    mock_pool.getconn.side_effect = psycopg2.OperationalError(
+        "database unavailable"
+    )
 
     client = module.app.test_client()
     response = client.get("/health/ready")
