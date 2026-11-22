@@ -1,0 +1,167 @@
+name: Volunteer Service CI
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "volunteer-service/**"
+      - ".github/workflows/volunteer-ci.yml"
+
+  push:
+    branches:
+      - master
+    paths:
+      - "volunteer-service/**"
+      - ".github/workflows/volunteer-ci.yml"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: volunteer-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.14"
+  IMAGE_NAME: solidarytech/volunteer-service
+  IMAGE_TAG: ci-${{ github.sha }}
+
+jobs:
+  quality-and-tests:
+    name: Volunteer | Tests, Lint and SAST
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            volunteer-service/requirements.txt
+            volunteer-service/requirements-dev.txt
+
+      - name: Upgrade pip
+        run: python -m pip install --upgrade pip
+
+      - name: Install development dependencies
+        run: pip install -r volunteer-service/requirements-dev.txt
+
+      - name: Validate Python dependencies
+        run: python -m pip check
+
+      - name: Run unit tests
+        run: pytest -v volunteer-service/tests
+
+      - name: Run Ruff
+        run: ruff check volunteer-service
+
+      - name: Run Bandit SAST
+        run: bandit -r volunteer-service -x volunteer-service/tests
+
+  repository-security:
+    name: Volunteer | Repository Security Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Trivy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget apt-transport-https gnupg lsb-release
+          wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key \
+            | gpg --dearmor \
+            | sudo tee /usr/share/keyrings/trivy.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" \
+            | sudo tee /etc/apt/sources.list.d/trivy.list
+          sudo apt-get update
+          sudo apt-get install -y trivy
+          trivy --version
+
+      - name: Scan source for secrets
+        run: |
+          trivy fs \
+            --scanners secret \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            volunteer-service
+
+      - name: Scan Dockerfile for misconfigurations
+        run: |
+          trivy config \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            volunteer-service
+
+  container-security:
+    name: Volunteer | Build and Container Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs:
+      - quality-and-tests
+      - repository-security
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Install Trivy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget apt-transport-https gnupg lsb-release
+          wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key \
+            | gpg --dearmor \
+            | sudo tee /usr/share/keyrings/trivy.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" \
+            | sudo tee /etc/apt/sources.list.d/trivy.list
+          sudo apt-get update
+          sudo apt-get install -y trivy
+          trivy --version
+
+      - name: Build Volunteer container image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./volunteer-service
+          file: ./volunteer-service/Dockerfile
+          push: false
+          load: true
+          tags: ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=volunteer-service
+          cache-to: type=gha,mode=max,scope=volunteer-service
+
+      - name: Scan container image for critical vulnerabilities
+        run: |
+          trivy image \
+            --scanners vuln \
+            --severity CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            "${IMAGE_NAME}:${IMAGE_TAG}"
+
+      - name: Generate CycloneDX SBOM
+        run: |
+          trivy image \
+            --format cyclonedx \
+            --output volunteer-service-sbom.cdx.json \
+            "${IMAGE_NAME}:${IMAGE_TAG}"
+
+      - name: Upload Volunteer SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: volunteer-service-sbom
+          path: volunteer-service-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 14
