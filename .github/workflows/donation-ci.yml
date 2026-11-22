@@ -1,0 +1,181 @@
+name: Donation Service CI
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "donation-service/**"
+      - ".github/workflows/donation-ci.yml"
+
+  push:
+    branches:
+      - master
+    paths:
+      - "donation-service/**"
+      - ".github/workflows/donation-ci.yml"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: donation-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.25.0"
+  IMAGE_NAME: solidarytech/donation-service
+  IMAGE_TAG: ci-${{ github.sha }}
+
+jobs:
+  quality-and-tests:
+    name: Donation | Tests, Quality and SAST
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: donation-service/go.sum
+
+      - name: Verify Go modules
+        working-directory: donation-service
+        run: |
+          go mod verify
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+      - name: Run unit tests with race detector
+        working-directory: donation-service
+        run: go test -race -cover ./...
+
+      - name: Run go vet
+        working-directory: donation-service
+        run: go vet ./...
+
+      - name: Install golangci-lint
+        working-directory: donation-service
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2
+          golangci-lint version
+
+      - name: Run golangci-lint
+        working-directory: donation-service
+        run: golangci-lint run ./...
+
+      - name: Install Gosec
+        working-directory: donation-service
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.26.1
+          gosec -version
+
+      - name: Run Gosec SAST
+        working-directory: donation-service
+        run: gosec ./...
+
+  repository-security:
+    name: Donation | Repository Security Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Trivy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget apt-transport-https gnupg lsb-release
+          wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key \
+            | gpg --dearmor \
+            | sudo tee /usr/share/keyrings/trivy.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" \
+            | sudo tee /etc/apt/sources.list.d/trivy.list
+          sudo apt-get update
+          sudo apt-get install -y trivy
+          trivy --version
+
+      - name: Scan source for secrets
+        run: |
+          trivy fs \
+            --scanners secret \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            donation-service
+
+      - name: Scan Dockerfile for misconfigurations
+        run: |
+          trivy config \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            donation-service
+
+  container-security:
+    name: Donation | Build and Container Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs:
+      - quality-and-tests
+      - repository-security
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Install Trivy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget apt-transport-https gnupg lsb-release
+          wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key \
+            | gpg --dearmor \
+            | sudo tee /usr/share/keyrings/trivy.gpg > /dev/null
+          echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" \
+            | sudo tee /etc/apt/sources.list.d/trivy.list
+          sudo apt-get update
+          sudo apt-get install -y trivy
+          trivy --version
+
+      - name: Build Donation container image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./donation-service
+          file: ./donation-service/Dockerfile
+          push: false
+          load: true
+          tags: ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=donation-service
+          cache-to: type=gha,mode=max,scope=donation-service
+
+      - name: Scan container image for critical vulnerabilities
+        run: |
+          trivy image \
+            --scanners vuln \
+            --severity CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            "${IMAGE_NAME}:${IMAGE_TAG}"
+
+      - name: Generate CycloneDX SBOM
+        run: |
+          trivy image \
+            --format cyclonedx \
+            --output donation-service-sbom.cdx.json \
+            "${IMAGE_NAME}:${IMAGE_TAG}"
+
+      - name: Upload Donation SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: donation-service-sbom
+          path: donation-service-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 14
