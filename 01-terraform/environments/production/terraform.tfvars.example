@@ -1,0 +1,6 @@
+aws_region  = "us-east-1"
+project     = "SolidaryTech"
+environment = "Production"
+cost_center = "NGO-Core"
+managed_by  = "Terraform"
+owner       = "Platform-Team"
