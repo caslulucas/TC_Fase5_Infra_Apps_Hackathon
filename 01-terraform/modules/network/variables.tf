@@ -50,3 +50,29 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "aws_region" {
+  description = "AWS region used to build VPC endpoint service names."
+  type        = string
+}
+
+variable "enable_vpc_endpoints" {
+  description = "Create private VPC endpoints for AWS services used by the platform."
+  type        = bool
+  default     = false
+}
+
+variable "interface_endpoint_services" {
+  description = "AWS interface endpoint service suffixes."
+  type        = set(string)
+
+  default = [
+    "ecr.api",
+    "ecr.dkr",
+    "sts",
+    "logs",
+    "sqs",
+    "secretsmanager",
+  ]
+}
+

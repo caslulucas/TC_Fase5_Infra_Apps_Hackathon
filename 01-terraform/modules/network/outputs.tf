@@ -32,3 +32,22 @@ output "nat_gateway_id" {
   description = "ID of the NAT Gateway when enabled."
   value       = try(aws_nat_gateway.this[0].id, null)
 }
+
+output "vpc_endpoint_ids" {
+  description = "IDs of interface VPC endpoints when enabled."
+
+  value = {
+    for service, endpoint in aws_vpc_endpoint.interface :
+    service => endpoint.id
+  }
+}
+
+output "s3_vpc_endpoint_id" {
+  description = "ID of the S3 gateway endpoint when enabled."
+  value       = try(aws_vpc_endpoint.s3[0].id, null)
+}
+
+output "vpc_endpoint_security_group_id" {
+  description = "Security group used by interface VPC endpoints."
+  value       = try(aws_security_group.vpc_endpoints[0].id, null)
+}

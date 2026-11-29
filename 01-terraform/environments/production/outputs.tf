@@ -70,3 +70,55 @@ output "nat_gateway_id" {
   description = "NAT Gateway ID when enabled."
   value       = module.network.nat_gateway_id
 }
+
+output "github_actions_role_arn" {
+  description = "IAM Role ARN used by GitHub Actions through OIDC."
+  value       = module.github_oidc.role_arn
+}
+
+output "eks_cluster_name" {
+  description = "SolidaryTech EKS cluster name."
+  value       = module.eks.cluster_name
+}
+
+output "eks_cluster_endpoint" {
+  description = "SolidaryTech Kubernetes API endpoint."
+  value       = module.eks.cluster_endpoint
+}
+
+output "eks_cluster_security_group_id" {
+  description = "Security Group created by EKS for the cluster."
+  value       = module.eks.cluster_security_group_id
+}
+
+output "eks_node_role_arn" {
+  description = "IAM Role used by EKS managed nodes."
+  value       = module.eks.node_role_arn
+}
+
+output "eks_secrets_kms_key_arn" {
+  description = "KMS key used to encrypt Kubernetes secrets."
+  value       = module.eks.secrets_kms_key_arn
+}
+
+output "ngo_rds_endpoint" {
+  description = "PostgreSQL endpoint used by ngo-service."
+  value       = module.ngo_rds.endpoint
+}
+
+output "ngo_rds_secret_arn" {
+  description = "Secrets Manager ARN containing NGO RDS master credentials."
+  value       = module.ngo_rds.master_user_secret_arn
+  sensitive   = true
+}
+
+output "donation_rds_endpoint" {
+  description = "PostgreSQL endpoint used by donation-service."
+  value       = module.donation_rds.endpoint
+}
+
+output "donation_rds_secret_arn" {
+  description = "Secrets Manager ARN containing Donation RDS master credentials."
+  value       = module.donation_rds.master_user_secret_arn
+  sensitive   = true
+}

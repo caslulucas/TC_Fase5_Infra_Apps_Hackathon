@@ -72,7 +72,124 @@ module "network" {
     "10.20.11.0/24",
   ]
 
-  enable_nat_gateway = false
+  aws_region           = var.aws_region
+  enable_nat_gateway   = false
+  enable_vpc_endpoints = false
 
   tags = local.common_tags
+}
+
+module "github_oidc" {
+  source = "../../modules/oidc-github"
+
+  name              = local.name_prefix
+  github_owner      = "caslulucas"
+  github_repository = "TC_Fase5_Infra_Apps_Hackathon"
+
+  allowed_branches = [
+    "master",
+  ]
+
+  ecr_repository_arns = toset(
+    values(module.ecr.repository_arns)
+  )
+
+  create_oidc_provider = true
+
+  tags = local.common_tags
+}
+
+module "eks" {
+  source = "../../modules/eks"
+
+  cluster_name       = "${local.name_prefix}-eks"
+  kubernetes_version = var.kubernetes_version
+
+  subnet_ids = module.network.private_subnet_ids
+
+  node_instance_types = [
+    "t3.medium",
+  ]
+
+  node_capacity_type = "ON_DEMAND"
+
+  node_min_size     = 1
+  node_desired_size = 1
+  node_max_size     = 3
+
+  endpoint_private_access = true
+  endpoint_public_access  = false
+
+  tags = local.common_tags
+}
+
+module "ngo_rds" {
+  source = "../../modules/rds"
+
+  name          = "${local.name_prefix}-ngo-db"
+  database_name = "ngo_db"
+  username      = var.ngo_db_username
+
+  subnet_ids = module.network.private_subnet_ids
+  vpc_id     = module.network.vpc_id
+
+  allowed_security_group_ids = [
+    module.eks.cluster_security_group_id,
+  ]
+
+  engine_version = "17"
+  instance_class = "db.t4g.micro"
+
+  allocated_storage     = 20
+  max_allocated_storage = 100
+
+  backup_retention_period = 7
+
+  multi_az            = false
+  deletion_protection = true
+  skip_final_snapshot = false
+  apply_immediately   = false
+
+  tags = merge(
+    local.common_tags,
+    {
+      Service = "ngo-service"
+    }
+  )
+}
+
+module "donation_rds" {
+  source = "../../modules/rds"
+
+  name          = "${local.name_prefix}-donation-db"
+  database_name = "donation_db"
+  username      = var.donation_db_username
+
+  subnet_ids = module.network.private_subnet_ids
+  vpc_id     = module.network.vpc_id
+
+  allowed_security_group_ids = [
+    module.eks.cluster_security_group_id,
+  ]
+
+  engine_version = "17"
+  instance_class = "db.t4g.micro"
+
+  allocated_storage     = 20
+  max_allocated_storage = 100
+
+  backup_retention_period = 7
+
+  multi_az            = false
+  deletion_protection = true
+  skip_final_snapshot = false
+  apply_immediately   = false
+
+  tags = merge(
+    local.common_tags,
+    {
+      Service     = "donation-service"
+      Criticality = "HotPath"
+    }
+  )
 }

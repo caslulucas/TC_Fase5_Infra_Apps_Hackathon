@@ -33,3 +33,22 @@ variable "owner" {
   type        = string
   default     = "Platform-Team"
 }
+
+variable "ngo_db_username" {
+  description = "Master username for the NGO PostgreSQL database."
+  type        = string
+  sensitive   = true
+}
+
+variable "donation_db_username" {
+  description = "Master username for the Donation PostgreSQL database."
+  type        = string
+  sensitive   = true
+}
+
+
+variable "kubernetes_version" {
+  description = "Kubernetes version used by the SolidaryTech EKS cluster."
+  type        = string
+  default     = "1.34"
+}
