@@ -6,7 +6,7 @@ COPY go.mod go.sum ./
 
 RUN go mod download
 
-COPY main.go ./
+COPY main.go observability.go ./
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build \
@@ -14,11 +14,12 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     -ldflags="-s -w" \
     -o /out/donation-service .
 
-FROM alpine:3.23
+FROM alpine:3.24
 
-RUN addgroup -S appgroup \
-    && adduser -S -G appgroup appuser \
-    && apk add --no-cache ca-certificates
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates \
+    && addgroup -S appgroup \
+    && adduser -S -G appgroup appuser
 
 WORKDIR /app
 
