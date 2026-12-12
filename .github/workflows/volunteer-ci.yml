@@ -47,18 +47,24 @@ jobs:
           cache-dependency-path: |
             volunteer-service/requirements.txt
             volunteer-service/requirements-dev.txt
+            volunteer-service/requirements-otel.txt
 
       - name: Upgrade pip
         run: python -m pip install --upgrade pip
 
       - name: Install development dependencies
-        run: pip install -r volunteer-service/requirements-dev.txt
+        run: |
+          python -m pip install -r volunteer-service/requirements-dev.txt
+          python -m pip install -r volunteer-service/requirements-otel.txt
 
       - name: Validate Python dependencies
         run: python -m pip check
 
       - name: Run unit tests
-        run: pytest -v volunteer-service/tests
+        working-directory: volunteer-service
+        env:
+          OTEL_ENABLED: "false"
+        run: python -m pytest -v tests
 
       - name: Run Ruff
         run: ruff check volunteer-service

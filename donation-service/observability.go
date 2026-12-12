@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -19,16 +20,27 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+var validServiceName = regexp.MustCompile(
+	`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$`,
+)
+
+func sanitizeServiceName(name string) string {
+	if !validServiceName.MatchString(name) {
+		return "donation-service"
+	}
+
+	return name
+}
+
 func configureObservability(ctx context.Context) (func(context.Context) error, error) {
 	if !strings.EqualFold(os.Getenv("OTEL_ENABLED"), "true") {
 		log.Println("OpenTelemetry desativado.")
 		return func(context.Context) error { return nil }, nil
 	}
 
-	serviceName := os.Getenv("OTEL_SERVICE_NAME")
-	if serviceName == "" {
-		serviceName = "donation-service"
-	}
+	serviceName := sanitizeServiceName(
+		os.Getenv("OTEL_SERVICE_NAME"),
+	)
 
 	endpoint := os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
 	if endpoint == "" {
@@ -70,7 +82,7 @@ func configureObservability(ctx context.Context) (func(context.Context) error, e
 		),
 	)
 
-	log.Printf("OpenTelemetry configurado para %s", serviceName)
+	log.Println("OpenTelemetry configurado para donation-service")
 
 	return provider.Shutdown, nil
 }
