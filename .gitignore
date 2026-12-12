@@ -62,3 +62,5 @@ temp/
 
 # Go local build artifacts
 donation-service/donation-service
+/compose.otel.local.yaml
+/donation-service/donation-service

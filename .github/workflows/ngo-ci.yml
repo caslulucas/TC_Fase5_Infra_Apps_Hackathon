@@ -51,18 +51,26 @@ jobs:
           cache-dependency-path: |
             ngo-service/requirements.txt
             ngo-service/requirements-dev.txt
+            ngo-service/requirements-otel.txt
 
       - name: Upgrade pip
         run: python -m pip install --upgrade pip
 
       - name: Install development dependencies
-        run: pip install -r ngo-service/requirements-dev.txt
+        run: |
+          python -m pip install -r ngo-service/requirements-dev.txt
+          python -m pip install -r ngo-service/requirements-otel.txt
+        
 
       - name: Validate Python dependencies
         run: python -m pip check
 
       - name: Run unit tests
-        run: pytest -v ngo-service/tests
+        working-directory: ngo-service
+        env:
+          OTEL_ENABLED: "false"
+        run: python -m pytest -v tests
+        
 
       - name: Run Ruff
         run: ruff check ngo-service

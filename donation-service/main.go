@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -13,8 +15,13 @@ import (
 	"github.com/aws/aws-sdk-go/aws/credentials"
 	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/aws/aws-sdk-go/service/sqs"
-	_ "github.com/jackc/pgx/v4/stdlib"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/joho/godotenv"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type Donation struct {
@@ -32,8 +39,42 @@ type App struct {
 	SqsQueueURL string
 }
 
+func recordSpanError(span trace.Span, err error) {
+	if err == nil {
+		return
+	}
+
+	span.RecordError(err)
+	span.SetStatus(codes.Error, "operation failed")
+}
+
 func main() {
 	_ = godotenv.Load()
+
+	ctx := context.Background()
+
+	shutdown, err := configureObservability(ctx)
+	if err != nil {
+		log.Fatalf(
+			"Erro ao configurar OpenTelemetry: %v",
+			err,
+		)
+	}
+
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(
+			context.Background(),
+			10*time.Second,
+		)
+		defer cancel()
+
+		if err := shutdown(shutdownCtx); err != nil {
+			log.Printf(
+				"Erro ao encerrar OpenTelemetry: %v",
+				err,
+			)
+		}
+	}()
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -47,16 +88,26 @@ func main() {
 
 	db, err := sql.Open("pgx", dbURL)
 	if err != nil {
-		log.Fatalf("Erro ao configurar conexão com banco de dados: %v", err)
+		log.Fatalf(
+			"Erro ao configurar conexão com banco de dados: %v",
+			err,
+		)
 	}
+
 	defer func() {
 		if err := db.Close(); err != nil {
-			log.Printf("Erro ao fechar conexão com banco de dados: %v", err)
+			log.Printf(
+				"Erro ao fechar conexão com banco de dados: %v",
+				err,
+			)
 		}
 	}()
 
 	if err := db.Ping(); err != nil {
-		log.Fatalf("Erro ao conectar ao banco de dados: %v", err)
+		log.Fatalf(
+			"Erro ao conectar ao banco de dados: %v",
+			err,
+		)
 	}
 
 	log.Println("Conectado ao PostgreSQL (donation-service).")
@@ -76,9 +127,11 @@ func main() {
 	mux.HandleFunc("/health/ready", app.ReadinessHandler)
 	mux.HandleFunc("/donations", app.DonationHandler)
 
+	handler := instrumentHTTP(mux)
+
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -87,8 +140,9 @@ func main() {
 
 	log.Println("donation-service iniciado")
 
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("Erro ao iniciar servidor HTTP: %v", err)
+	if err := server.ListenAndServe(); err != nil &&
+		!errors.Is(err, http.ErrServerClosed) {
+		log.Printf("Erro ao iniciar servidor HTTP: %v", err)
 	}
 }
 
@@ -98,7 +152,9 @@ func configureSQS() (*sqs.SQS, string) {
 	endpoint := os.Getenv("AWS_SQS_ENDPOINT")
 
 	if queueURL == "" {
-		log.Println("AWS_SQS_URL não definida. Integração com SQS desativada.")
+		log.Println(
+			"AWS_SQS_URL não definida. Integração com SQS desativada.",
+		)
 		return nil, ""
 	}
 
@@ -111,14 +167,23 @@ func configureSQS() (*sqs.SQS, string) {
 	if endpoint != "" {
 		config = config.
 			WithEndpoint(endpoint).
-			WithCredentials(credentials.NewStaticCredentials("test", "test", ""))
+			WithCredentials(
+				credentials.NewStaticCredentials(
+					"test",
+					"test",
+					"",
+				),
+			)
 
 		log.Println("Endpoint SQS customizado configurado.")
 	}
 
 	sess, err := session.NewSession(config)
 	if err != nil {
-		log.Printf("Falha ao configurar sessão AWS SQS: %v", err)
+		log.Printf(
+			"Falha ao configurar sessão AWS SQS: %v",
+			err,
+		)
 		return nil, ""
 	}
 
@@ -127,104 +192,162 @@ func configureSQS() (*sqs.SQS, string) {
 	return sqs.New(sess), queueURL
 }
 
-func (a *App) HealthHandler(w http.ResponseWriter, r *http.Request) {
+func (a *App) HealthHandler(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
 	a.LivenessHandler(w, r)
 }
 
-func (a *App) LivenessHandler(w http.ResponseWriter, r *http.Request) {
+func (a *App) LivenessHandler(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
 	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
-			"error": "Método não permitido",
-		})
+		writeJSON(
+			w,
+			http.StatusMethodNotAllowed,
+			map[string]string{
+				"error": "Método não permitido",
+			},
+		)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{
-		"status":  "ok",
-		"service": "donation-service",
-	})
+	writeJSON(
+		w,
+		http.StatusOK,
+		map[string]string{
+			"status":  "ok",
+			"service": "donation-service",
+		},
+	)
 }
 
-func (a *App) ReadinessHandler(w http.ResponseWriter, r *http.Request) {
+func (a *App) ReadinessHandler(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
 	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
-			"error": "Método não permitido",
-		})
+		writeJSON(
+			w,
+			http.StatusMethodNotAllowed,
+			map[string]string{
+				"error": "Método não permitido",
+			},
+		)
 		return
 	}
 
-	if err := a.DB.Ping(); err != nil {
+	if err := a.DB.PingContext(r.Context()); err != nil {
 		log.Printf("PostgreSQL indisponível: %v", err)
 
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
-			"status":     "not_ready",
-			"service":    "donation-service",
-			"postgresql": "unavailable",
-		})
+		writeJSON(
+			w,
+			http.StatusServiceUnavailable,
+			map[string]string{
+				"status":     "not_ready",
+				"service":    "donation-service",
+				"postgresql": "unavailable",
+			},
+		)
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{
-		"status":     "ready",
-		"service":    "donation-service",
-		"postgresql": "ok",
-	})
+	writeJSON(
+		w,
+		http.StatusOK,
+		map[string]string{
+			"status":     "ready",
+			"service":    "donation-service",
+			"postgresql": "ok",
+		},
+	)
 }
 
-func (a *App) DonationHandler(w http.ResponseWriter, r *http.Request) {
+func (a *App) DonationHandler(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
 	switch r.Method {
 	case http.MethodPost:
 		a.createDonation(w, r)
 
 	case http.MethodGet:
-		a.listDonations(w)
+		a.listDonations(w, r)
 
 	default:
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
-			"error": "Método não permitido",
-		})
+		writeJSON(
+			w,
+			http.StatusMethodNotAllowed,
+			map[string]string{
+				"error": "Método não permitido",
+			},
+		)
 	}
 }
 
-func (a *App) createDonation(w http.ResponseWriter, r *http.Request) {
+func (a *App) createDonation(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
 	var d Donation
 
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(&d); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "Payload inválido",
-		})
+		writeJSON(
+			w,
+			http.StatusBadRequest,
+			map[string]string{
+				"error": "Payload inválido",
+			},
+		)
 		return
 	}
 
 	d.DonorName = strings.TrimSpace(d.DonorName)
 
 	if d.NgoID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "ngo_id deve ser maior que zero",
-		})
+		writeJSON(
+			w,
+			http.StatusBadRequest,
+			map[string]string{
+				"error": "ngo_id deve ser maior que zero",
+			},
+		)
 		return
 	}
 
 	if d.Amount <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "amount deve ser maior que zero",
-		})
+		writeJSON(
+			w,
+			http.StatusBadRequest,
+			map[string]string{
+				"error": "amount deve ser maior que zero",
+			},
+		)
 		return
 	}
 
 	if d.DonorName == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "donor_name é obrigatório",
-		})
+		writeJSON(
+			w,
+			http.StatusBadRequest,
+			map[string]string{
+				"error": "donor_name é obrigatório",
+			},
+		)
 		return
 	}
 
 	d.Status = "APPROVED"
 
-	err := a.DB.QueryRow(
+	ctx, span := startDBSpan(r.Context(), "INSERT")
+
+	err := a.DB.QueryRowContext(
+		ctx,
 		`INSERT INTO donations
 		(ngo_id, amount, donor_name, status)
 		VALUES ($1, $2, $3, $4)
@@ -235,12 +358,19 @@ func (a *App) createDonation(w http.ResponseWriter, r *http.Request) {
 		d.Status,
 	).Scan(&d.ID, &d.CreatedAt)
 
+	recordSpanError(span, err)
+	span.End()
+
 	if err != nil {
 		log.Printf("Erro ao salvar doação: %v", err)
 
-		writeJSON(w, http.StatusInternalServerError, map[string]string{
-			"error": "Erro interno",
-		})
+		writeJSON(
+			w,
+			http.StatusInternalServerError,
+			map[string]string{
+				"error": "Erro interno",
+			},
+		)
 		return
 	}
 
@@ -252,31 +382,51 @@ func (a *App) createDonation(w http.ResponseWriter, r *http.Request) {
 	)
 
 	if a.SqsSvc != nil && a.SqsQueueURL != "" {
-		go a.sendNotificationEvent(d)
+		// A goroutine recebe um contexto que preserva
+		// o trace, mas não herda o cancelamento HTTP.
+		eventCtx := context.WithoutCancel(r.Context())
+
+		go a.sendNotificationEvent(eventCtx, d)
 	}
 
 	writeJSON(w, http.StatusCreated, d)
 }
 
-func (a *App) listDonations(w http.ResponseWriter) {
-	rows, err := a.DB.Query(
+func (a *App) listDonations(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	ctx, span := startDBSpan(r.Context(), "SELECT")
+	defer span.End()
+
+	rows, err := a.DB.QueryContext(
+		ctx,
 		`SELECT id, ngo_id, amount, donor_name, status, created_at
 		FROM donations
 		ORDER BY id DESC`,
 	)
 
 	if err != nil {
+		recordSpanError(span, err)
+
 		log.Printf("Erro ao consultar doações: %v", err)
 
-		writeJSON(w, http.StatusInternalServerError, map[string]string{
-			"error": "Erro interno",
-		})
+		writeJSON(
+			w,
+			http.StatusInternalServerError,
+			map[string]string{
+				"error": "Erro interno",
+			},
+		)
 		return
 	}
 
 	defer func() {
 		if err := rows.Close(); err != nil {
-			log.Printf("Erro ao fechar resultado da consulta: %v", err)
+			log.Printf(
+				"Erro ao fechar resultado da consulta: %v",
+				err,
+			)
 		}
 	}()
 
@@ -293,11 +443,17 @@ func (a *App) listDonations(w http.ResponseWriter) {
 			&d.Status,
 			&d.CreatedAt,
 		); err != nil {
+			recordSpanError(span, err)
+
 			log.Printf("Erro ao ler doação: %v", err)
 
-			writeJSON(w, http.StatusInternalServerError, map[string]string{
-				"error": "Erro interno",
-			})
+			writeJSON(
+				w,
+				http.StatusInternalServerError,
+				map[string]string{
+					"error": "Erro interno",
+				},
+			)
 			return
 		}
 
@@ -305,20 +461,40 @@ func (a *App) listDonations(w http.ResponseWriter) {
 	}
 
 	if err := rows.Err(); err != nil {
-		log.Printf("Erro durante leitura das doações: %v", err)
+		recordSpanError(span, err)
 
-		writeJSON(w, http.StatusInternalServerError, map[string]string{
-			"error": "Erro interno",
-		})
+		log.Printf(
+			"Erro durante leitura das doações: %v",
+			err,
+		)
+
+		writeJSON(
+			w,
+			http.StatusInternalServerError,
+			map[string]string{
+				"error": "Erro interno",
+			},
+		)
 		return
 	}
 
 	writeJSON(w, http.StatusOK, donations)
 }
 
-func (a *App) sendNotificationEvent(d Donation) {
+func (a *App) sendNotificationEvent(
+	parentCtx context.Context,
+	d Donation,
+) {
+	ctx, cancel := detachedTraceContext(parentCtx)
+	defer cancel()
+
+	ctx, span := startSQSSpan(ctx)
+	defer span.End()
+
 	body, err := json.Marshal(d)
 	if err != nil {
+		recordSpanError(span, err)
+
 		log.Printf(
 			"Falha ao serializar evento da doação %d: %v",
 			d.ID,
@@ -327,12 +503,34 @@ func (a *App) sendNotificationEvent(d Donation) {
 		return
 	}
 
-	_, err = a.SqsSvc.SendMessage(&sqs.SendMessageInput{
-		MessageBody: aws.String(string(body)),
-		QueueUrl:    aws.String(a.SqsQueueURL),
-	})
+	// Propaga o trace por meio dos atributos SQS.
+	carrier := propagation.MapCarrier{}
+
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
+
+	messageAttributes := make(
+		map[string]*sqs.MessageAttributeValue,
+	)
+
+	for key, value := range carrier {
+		messageAttributes[key] = &sqs.MessageAttributeValue{
+			DataType:    aws.String("String"),
+			StringValue: aws.String(value),
+		}
+	}
+
+	_, err = a.SqsSvc.SendMessageWithContext(
+		ctx,
+		&sqs.SendMessageInput{
+			MessageBody:       aws.String(string(body)),
+			QueueUrl:          aws.String(a.SqsQueueURL),
+			MessageAttributes: messageAttributes,
+		},
+	)
 
 	if err != nil {
+		recordSpanError(span, err)
+
 		log.Printf(
 			"Falha ao despachar evento SQS da doação %d: %v",
 			d.ID,
@@ -341,14 +539,24 @@ func (a *App) sendNotificationEvent(d Donation) {
 		return
 	}
 
-	log.Printf("Evento SQS da doação %d enviado com sucesso.", d.ID)
+	log.Printf(
+		"Evento SQS da doação %d enviado com sucesso.",
+		d.ID,
+	)
 }
 
-func writeJSON(w http.ResponseWriter, status int, payload interface{}) {
+func writeJSON(
+	w http.ResponseWriter,
+	status int,
+	payload interface{},
+) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
-		log.Printf("Erro ao gerar resposta JSON: %v", err)
+		log.Printf(
+			"Erro ao gerar resposta JSON: %v",
+			err,
+		)
 	}
 }
