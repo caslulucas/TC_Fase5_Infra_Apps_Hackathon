@@ -10,6 +10,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 from structured_logging import configure_json_logging
+
 from observability import configure_observability
 
 
