@@ -1,0 +1,137 @@
+groups:
+  - name: solidarytech-donation-slo
+    interval: 30s
+    rules:
+      - record: solidarytech:donation:http_requests:rate5m
+        expr: |
+          sum(
+            rate(
+              http_server_request_duration_seconds_count{
+                exported_job="donation-service",
+                http_request_method="POST",
+                http_route="/donations"
+              }[5m]
+            )
+          )
+
+      - record: solidarytech:donation:http_errors:rate5m
+        expr: |
+          sum(
+            rate(
+              http_server_request_duration_seconds_count{
+                exported_job="donation-service",
+                http_request_method="POST",
+                http_route="/donations",
+                http_response_status_code=~"5.."
+              }[5m]
+            )
+          ) or vector(0)
+
+      - record: solidarytech:donation:availability:ratio5m
+        expr: |
+          1 -
+          (
+            solidarytech:donation:http_errors:rate5m
+            /
+            solidarytech:donation:http_requests:rate5m
+          )
+
+      - record: solidarytech:donation:latency_good:rate5m
+        expr: |
+          sum(
+            rate(
+              http_server_request_duration_seconds_bucket{
+                exported_job="donation-service",
+                http_request_method="POST",
+                http_route="/donations",
+                le="0.25"
+              }[5m]
+            )
+          )
+
+      - record: solidarytech:donation:latency:ratio5m
+        expr: |
+          solidarytech:donation:latency_good:rate5m
+          /
+          solidarytech:donation:http_requests:rate5m
+
+      - record: solidarytech:donation:availability:ratio30d
+        expr: |
+          1 -
+          (
+            (
+              sum(
+                increase(
+                  http_server_request_duration_seconds_count{
+                    exported_job="donation-service",
+                    http_request_method="POST",
+                    http_route="/donations",
+                    http_response_status_code=~"5.."
+                  }[30d]
+                )
+              ) or vector(0)
+            )
+            /
+            sum(
+              increase(
+                http_server_request_duration_seconds_count{
+                  exported_job="donation-service",
+                  http_request_method="POST",
+                  http_route="/donations"
+                }[30d]
+              )
+            )
+          )
+
+      - record: solidarytech:donation:latency:ratio30d
+        expr: |
+          sum(
+            increase(
+              http_server_request_duration_seconds_bucket{
+                exported_job="donation-service",
+                http_request_method="POST",
+                http_route="/donations",
+                le="0.25"
+              }[30d]
+            )
+          )
+          /
+          sum(
+            increase(
+              http_server_request_duration_seconds_count{
+                exported_job="donation-service",
+                http_request_method="POST",
+                http_route="/donations"
+              }[30d]
+            )
+          )
+
+      - record: solidarytech:donation:availability:error_budget_remaining30d
+        expr: |
+          1 -
+          (
+            (1 - solidarytech:donation:availability:ratio30d)
+            /
+            0.001
+          )
+
+      - record: solidarytech:donation:latency:error_budget_remaining30d
+        expr: |
+          1 -
+          (
+            (1 - solidarytech:donation:latency:ratio30d)
+            /
+            0.05
+          )
+
+      - record: solidarytech:donation:availability:burn_rate5m
+        expr: |
+          (1 - solidarytech:donation:availability:ratio5m)
+          /
+          0.001
+
+      - record: solidarytech:donation:latency:burn_rate5m
+        expr: |
+          (1 - solidarytech:donation:latency:ratio5m)
+          /
+          0.05    

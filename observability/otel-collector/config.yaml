@@ -13,9 +13,34 @@ exporters:
   debug:
     verbosity: detailed
 
+  prometheus:
+    endpoint: 0.0.0.0:8889
+
+  otlphttp/loki:
+    endpoint: http://solidarytech-loki:3100/otlp
+    tls:
+      insecure: true
+
+  otlphttp/newrelic:
+    endpoint: https://otlp.nr-data.net
+    headers:
+      api-key: ${env:NEW_RELIC_LICENSE_KEY}
+    compression: gzip
+    timeout: 10s
+
 service:
   pipelines:
     traces:
       receivers: [otlp]
       processors: [batch]
-      exporters: [debug]
+      exporters: [debug, otlphttp/newrelic]
+
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug, prometheus]
+
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug, otlphttp/loki]
