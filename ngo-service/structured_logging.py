@@ -1,8 +1,7 @@
 import json
 import logging
-import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from opentelemetry import trace
 from opentelemetry.logs import SeverityNumber
@@ -15,7 +14,7 @@ class JSONFormatter(logging.Formatter):
         payload = {
             "timestamp": datetime.fromtimestamp(
                 record.created,
-                tz=timezone.utc,
+                tz=UTC,
             ).isoformat(),
             "level": record.levelname,
             "service": "ngo-service",
