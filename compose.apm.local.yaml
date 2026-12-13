@@ -1,0 +1,43 @@
+services:
+  donation-service:
+    environment:
+      OTEL_ENABLED: "true"
+      OTEL_SERVICE_NAME: donation-service
+      OTEL_ENVIRONMENT: development
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://otel-collector:4318/v1/metrics
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
+
+  ngo-service:
+    environment:
+      OTEL_ENABLED: "true"
+      OTEL_SERVICE_NAME: ngo-service
+      OTEL_ENVIRONMENT: development
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
+
+  volunteer-service:
+    environment:
+      OTEL_ENABLED: "true"
+      OTEL_SERVICE_NAME: volunteer-service
+      OTEL_ENVIRONMENT: development
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.140.1
+    container_name: solidarytech-otel-collector
+    command:
+      - --config=/etc/otelcol-contrib/config.yaml
+    environment:
+      NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY:?License Key obrigatoria}
+    volumes:
+      - ./observability/otel-collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:8889:8889"
+    networks:
+      solidarytech:
+        aliases:
+          - otel-collector
