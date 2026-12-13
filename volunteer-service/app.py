@@ -9,10 +9,9 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
-from structured_logging import configure_json_logging
 
 from observability import configure_observability
-
+from structured_logging import configure_json_logging
 
 configure_json_logging()
 log = logging.getLogger(__name__)
