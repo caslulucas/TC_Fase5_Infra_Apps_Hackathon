@@ -36,7 +36,7 @@ RUN apk upgrade --no-cache \
 
 COPY --from=builder /opt/venv /opt/venv
 
-COPY app.py observability.py ./
+COPY app.py observability.py structured_logging.py ./
 
 USER appuser
 

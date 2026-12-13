@@ -11,11 +11,9 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 
 from observability import configure_observability
+from structured_logging import configure_json_logging
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s",
-)
+configure_json_logging()
 log = logging.getLogger(__name__)
 
 load_dotenv()
@@ -150,6 +148,10 @@ def get_volunteers_by_ngo(ngo_id):
         response = table.query(
             IndexName="ngo_id-index",
             KeyConditionExpression=Key("ngo_id").eq(ngo_id),
+        )
+
+        log.info(
+            "Consulta de voluntários realizada com sucesso"
         )
 
         return jsonify(response.get("Items", [])), 200

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -362,7 +363,13 @@ func (a *App) createDonation(
 	span.End()
 
 	if err != nil {
-		log.Printf("Erro ao salvar doação: %v", err)
+		logWithTrace(
+			r.Context(),
+			slog.LevelError,
+			"Falha ao registrar doação no PostgreSQL",
+			"operation", "INSERT",
+			"error", err.Error(),
+		)
 
 		writeJSON(
 			w,
@@ -374,11 +381,13 @@ func (a *App) createDonation(
 		return
 	}
 
-	log.Printf(
-		"Doação %d registrada para NGO %d com status %s",
-		d.ID,
-		d.NgoID,
-		d.Status,
+	logWithTrace(
+		r.Context(),
+		slog.LevelInfo,
+		"Doação registrada com sucesso",
+		"donation_id", d.ID,
+		"ngo_id", d.NgoID,
+		"status", d.Status,
 	)
 
 	if a.SqsSvc != nil && a.SqsQueueURL != "" {
@@ -409,7 +418,13 @@ func (a *App) listDonations(
 	if err != nil {
 		recordSpanError(span, err)
 
-		log.Printf("Erro ao consultar doações: %v", err)
+		logWithTrace(
+			ctx,
+			slog.LevelError,
+			"Falha ao consultar doações no PostgreSQL",
+			"operation", "SELECT",
+			"error", err.Error(),
+		)
 
 		writeJSON(
 			w,
@@ -531,17 +546,23 @@ func (a *App) sendNotificationEvent(
 	if err != nil {
 		recordSpanError(span, err)
 
-		log.Printf(
-			"Falha ao despachar evento SQS da doação %d: %v",
-			d.ID,
-			err,
+		logWithTrace(
+			ctx,
+			slog.LevelError,
+			"Falha ao publicar evento SQS",
+			"donation_id", d.ID,
+			"operation", "SendMessage",
+			"error", err.Error(),
 		)
 		return
 	}
 
-	log.Printf(
-		"Evento SQS da doação %d enviado com sucesso.",
-		d.ID,
+	logWithTrace(
+		ctx,
+		slog.LevelInfo,
+		"Evento SQS publicado com sucesso",
+		"donation_id", d.ID,
+		"operation", "SendMessage",
 	)
 }
 

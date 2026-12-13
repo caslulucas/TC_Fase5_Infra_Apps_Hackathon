@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -12,8 +13,12 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
+	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
@@ -75,6 +80,35 @@ func configureObservability(ctx context.Context) (func(context.Context) error, e
 	)
 
 	otel.SetTracerProvider(provider)
+
+	metricsEndpoint := os.Getenv(
+		"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+	)
+
+	if metricsEndpoint == "" {
+		metricsEndpoint = "http://127.0.0.1:4318/v1/metrics"
+	}
+
+	metricExporter, err := otlpmetrichttp.New(
+		ctx,
+		otlpmetrichttp.WithEndpointURL(metricsEndpoint),
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	metricReader := sdkmetric.NewPeriodicReader(
+		metricExporter,
+		sdkmetric.WithInterval(10*time.Second),
+	)
+
+	meterProvider := sdkmetric.NewMeterProvider(
+		sdkmetric.WithResource(res),
+		sdkmetric.WithReader(metricReader),
+	)
+
+	otel.SetMeterProvider(meterProvider)
 	otel.SetTextMapPropagator(
 		propagation.NewCompositeTextMapPropagator(
 			propagation.TraceContext{},
@@ -82,9 +116,29 @@ func configureObservability(ctx context.Context) (func(context.Context) error, e
 		),
 	)
 
+	logExporter, err := otlploghttp.New(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	logProvider := sdklog.NewLoggerProvider(
+		sdklog.WithResource(res),
+		sdklog.WithProcessor(
+			sdklog.NewBatchProcessor(logExporter),
+		),
+	)
+
+	otel.SetLoggerProvider(logProvider)
+
 	log.Println("OpenTelemetry configurado para donation-service")
 
-	return provider.Shutdown, nil
+	return func(ctx context.Context) error {
+		return errors.Join(
+			logProvider.Shutdown(ctx),
+			meterProvider.Shutdown(ctx),
+			provider.Shutdown(ctx),
+		)
+	}, nil
 }
 
 func instrumentHTTP(handler http.Handler) http.Handler {

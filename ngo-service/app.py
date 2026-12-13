@@ -9,11 +9,9 @@ from psycopg2.extras import RealDictCursor
 from psycopg2.pool import SimpleConnectionPool
 
 from observability import configure_observability, trace_db_operation
+from structured_logging import configure_json_logging
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s",
-)
+configure_json_logging()
 
 log = logging.getLogger(__name__)
 
@@ -187,6 +185,10 @@ def get_ngos():
             )
 
             ngos = cur.fetchall()
+
+        log.info(
+            "Consulta de ONGs realizada com sucesso"
+        )
 
         return jsonify(ngos), 200
 
