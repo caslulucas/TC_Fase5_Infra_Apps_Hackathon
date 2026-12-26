@@ -1,0 +1,19 @@
+route:
+  receiver: laboratorio
+  routes:
+    - receiver: discord-lab
+      matchers:
+        - 'alertname="SolidaryTechDeliveryTest"'
+        - 'environment="lab"'
+      group_wait: 5s
+
+receivers:
+  - name: laboratorio
+  - name: discord-lab
+    discord_configs:
+      - webhook_url_file: /run/secrets/discord-webhook.url
+        send_resolved: false
+        title: "[LAB] SolidaryTech — teste de notificação"
+        message: "Teste controlado do Alertmanager. Nenhuma ação é necessária."
+
+

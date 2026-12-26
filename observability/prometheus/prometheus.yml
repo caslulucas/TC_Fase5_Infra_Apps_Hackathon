@@ -10,3 +10,9 @@ scrape_configs:
     static_configs:
       - targets:
           - otel-collector:8889
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - solidarytech-alertmanager:9093
