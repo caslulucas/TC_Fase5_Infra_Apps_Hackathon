@@ -1,19 +1,23 @@
 route:
   receiver: laboratorio
   routes:
-    - receiver: discord-lab
+    - receiver: discord-donation-lab
       matchers:
-        - 'alertname="SolidaryTechDeliveryTest"'
+        - 'alertname="DonationHigh5xxRate"'
+        - 'service="donation-service"'
         - 'environment="lab"'
-      group_wait: 5s
+      group_wait: 30s
 
 receivers:
   - name: laboratorio
-  - name: discord-lab
+  - name: discord-donation-lab
     discord_configs:
       - webhook_url_file: /run/secrets/discord-webhook.url
         send_resolved: false
-        title: "[LAB] SolidaryTech — teste de notificação"
-        message: "Teste controlado do Alertmanager. Nenhuma ação é necessária."
-
+        title: "[LAB] SolidaryTech — taxa elevada de HTTP 5xx"
+        message: >-
+          O Prometheus detectou uma taxa elevada de respostas 5xx em
+          POST /donations no donation-service. Confira a taxa de erros e
+          o volume de requisições no Prometheus antes de iniciar a triagem.
+          Nenhuma ação corretiva automática foi executada.
 

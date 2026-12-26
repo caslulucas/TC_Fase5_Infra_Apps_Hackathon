@@ -16,3 +16,16 @@ alerting:
     - static_configs:
         - targets:
             - solidarytech-alertmanager:9093
+    - static_configs:
+        - targets:
+            - solidarytech-alertmanager-discord-lab:9093
+      alert_relabel_configs:
+        - source_labels: [alertname, service]
+          regex: 'DonationHigh5xxRate;donation-service'
+          action: keep
+        - source_labels: [environment]
+          regex: '(|lab)'
+          action: keep
+        - target_label: environment
+          replacement: lab
+          action: replace
