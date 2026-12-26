@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -u
 
-readonly lab=solidarytech-donation-latency-lab
-readonly lab_url=http://127.0.0.1:18082/health/ready
+readonly lab=solidarytech-donation-recovery-candidate
+readonly lab_url=http://127.0.0.1:18083/health/ready
 readonly principal_url=http://127.0.0.1:8082/health/ready
 
 log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%S.%3NZ')" "$*"; }
