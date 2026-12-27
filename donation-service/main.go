@@ -493,6 +493,13 @@ func (a *App) listDonations(
 		return
 	}
 
+	logWithTrace(
+		r.Context(),
+		slog.LevelInfo,
+		"Consulta de doações concluída",
+		"operation", "list_donations",
+	)
+
 	writeJSON(w, http.StatusOK, donations)
 }
 
