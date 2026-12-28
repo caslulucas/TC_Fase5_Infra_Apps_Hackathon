@@ -1,0 +1,5 @@
+route:
+  receiver: laboratorio
+
+receivers:
+  - name: laboratorio

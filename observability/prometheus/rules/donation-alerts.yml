@@ -1,0 +1,19 @@
+groups:
+  - name: donation-alerts
+    rules:
+      - alert: DonationHigh5xxRate
+        expr: |
+          (
+            solidarytech:donation:http_errors:rate5m
+            / solidarytech:donation:http_requests:rate5m
+            > 0.05
+          )
+          and
+          (solidarytech:donation:http_requests:rate5m * 300 >= 10)
+        for: 2m
+        labels:
+          severity: warning
+          service: donation-service
+        annotations:
+          summary: "Taxa elevada de HTTP 5xx em POST /donations"
+          description: "Mais de 5% de respostas 5xx na janela de 5 minutos por pelo menos 2 minutos, com volume estimado de pelo menos 10 requisições na janela."

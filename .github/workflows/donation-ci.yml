@@ -179,3 +179,60 @@ jobs:
           path: donation-service-sbom.cdx.json
           if-no-files-found: error
           retention-days: 14
+      - name: Save scanned Donation image
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+        run: |
+          docker save --output "${RUNNER_TEMP}/donation-image.tar" \
+            "${IMAGE_NAME}:${IMAGE_TAG}"
+
+      - name: Upload scanned Donation image
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@v4
+        with:
+          name: donation-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/donation-image.tar
+          if-no-files-found: error
+          retention-days: 1
+  publish-donation:
+    name: Donation | Publish scanned image to ECR
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    needs: container-security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    steps:
+      - name: Download scanned Donation image
+        uses: actions/download-artifact@v4
+        with:
+          name: donation-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/donation-image
+
+      - name: Load scanned Donation image
+        run: |
+          docker load --input "${RUNNER_TEMP}/donation-image/donation-image.tar"
+          docker image inspect "${IMAGE_NAME}:${IMAGE_TAG}" >/dev/null
+
+      - name: Authenticate to AWS with OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_GITHUB_ACTIONS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Publish scanned Donation image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+          EXPECTED_REPOSITORY: ${{ vars.DONATION_ECR_REPOSITORY_URL }}
+        run: |
+          repository="${ECR_REGISTRY}/solidarytech/donation-service"
+          if [[ "$repository"!= "$EXPECTED_REPOSITORY" ]]; then
+            echo "::error::O destino autenticado não corresponde ao repositório Donation configurado."
+            exit 1
+          fi
+          target="${repository}:${IMAGE_TAG}"
+          docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "$target"
+          docker push "$target"
