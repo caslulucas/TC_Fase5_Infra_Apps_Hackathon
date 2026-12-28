@@ -229,10 +229,10 @@ jobs:
           EXPECTED_REPOSITORY: ${{ vars.DONATION_ECR_REPOSITORY_URL }}
         run: |
           repository="${ECR_REGISTRY}/solidarytech/donation-service"
-            if [[ "$repository"!= "$EXPECTED_REPOSITORY" ]]; then
-              echo "::error::O destino autenticado não corresponde ao repositório Donation configurado."
-              exit 1
-            fi
-            target="${repository}:${IMAGE_TAG}"
-            docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "$target"
-            docker push "$target"
+          if [[ "$repository"!= "$EXPECTED_REPOSITORY" ]]; then
+            echo "::error::O destino autenticado não corresponde ao repositório Donation configurado."
+            exit 1
+          fi
+          target="${repository}:${IMAGE_TAG}"
+          docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "$target"
+          docker push "$target"
