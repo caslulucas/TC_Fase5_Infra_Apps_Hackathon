@@ -171,3 +171,61 @@ jobs:
           path: volunteer-service-sbom.cdx.json
           if-no-files-found: error
           retention-days: 14
+      - name: Save scanned Volunteer image
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+        run: |
+          docker save --output "${RUNNER_TEMP}/volunteer-image.tar" \
+            "${IMAGE_NAME}:${IMAGE_TAG}"
+
+      - name: Upload scanned Volunteer image
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@v4
+        with:
+          name: volunteer-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/volunteer-image.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-volunteer:
+    name: Volunteer | Publish scanned image to ECR
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    needs: container-security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    steps:
+      - name: Download scanned Volunteer image
+        uses: actions/download-artifact@v4
+        with:
+          name: volunteer-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/volunteer-image
+
+      - name: Load scanned Volunteer image
+        run: |
+          docker load --input "${RUNNER_TEMP}/volunteer-image/volunteer-image.tar"
+          docker image inspect "${IMAGE_NAME}:${IMAGE_TAG}" >/dev/null
+
+      - name: Authenticate to AWS with OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_GITHUB_ACTIONS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Publish scanned Volunteer image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+          EXPECTED_REPOSITORY: ${{ vars.VOLUNTEER_ECR_REPOSITORY_URL }}
+        run: |
+          repository="${ECR_REGISTRY}/solidarytech/volunteer-service"
+          if [[ "$repository"!= "$EXPECTED_REPOSITORY" ]]; then
+            echo "::error::O destino autenticado não corresponde ao repositório Volunteer configurado."
+            exit 1
+          fi
+          target="${repository}:${IMAGE_TAG}"
+          docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "$target"
+          docker push "$target"
