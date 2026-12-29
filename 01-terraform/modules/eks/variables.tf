@@ -73,3 +73,17 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "existing_cluster_role_arn" {
+  description = "ARN de uma role preexistente e autorizada para o control plane do EKS."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "existing_node_role_arn" {
+  description = "ARN de uma role preexistente e autorizada para os nós gerenciados do EKS."
+  type        = string
+  default     = null
+  nullable    = true
+}

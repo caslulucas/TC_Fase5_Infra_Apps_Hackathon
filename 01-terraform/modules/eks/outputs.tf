@@ -26,12 +26,12 @@ output "cluster_security_group_id" {
 
 output "cluster_role_arn" {
   description = "IAM Role ARN used by the EKS control plane."
-  value       = aws_iam_role.cluster.arn
+  value       = local.cluster_role_arn
 }
 
 output "node_role_arn" {
   description = "IAM Role ARN used by managed worker nodes."
-  value       = aws_iam_role.node.arn
+  value       = local.node_role_arn
 }
 
 output "node_group_name" {

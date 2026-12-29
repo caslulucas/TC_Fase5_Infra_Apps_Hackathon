@@ -73,7 +73,7 @@ output "nat_gateway_id" {
 
 output "github_actions_role_arn" {
   description = "IAM Role ARN used by GitHub Actions through OIDC."
-  value       = module.github_oidc.role_arn
+  value       = var.enable_github_oidc ? module.github_oidc[0].role_arn : null
 }
 
 output "eks_cluster_name" {

@@ -52,3 +52,24 @@ variable "kubernetes_version" {
   type        = string
   default     = "1.34"
 }
+
+variable "existing_cluster_role_arn" {
+  description = "ARN de uma role preexistente e autorizada para o control plane do EKS."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "existing_node_role_arn" {
+  description = "ARN de uma role preexistente e autorizada para os nós gerenciados do EKS."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "enable_github_oidc" {
+  description = "Gerencia o provedor OIDC, a role do GitHub Actions e a política de publicação no ECR."
+  type        = bool
+  default     = true
+  nullable    = false
+}

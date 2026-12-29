@@ -86,6 +86,8 @@ module "github_oidc" {
   github_owner      = "caslulucas"
   github_repository = "TC_Fase5_Infra_Apps_Hackathon"
 
+  count = var.enable_github_oidc ? 1 : 0
+
   allowed_branches = [
     "master",
   ]
@@ -104,6 +106,9 @@ module "eks" {
 
   cluster_name       = "${local.name_prefix}-eks"
   kubernetes_version = var.kubernetes_version
+
+  existing_cluster_role_arn = var.existing_cluster_role_arn
+  existing_node_role_arn    = var.existing_node_role_arn
 
   subnet_ids = module.network.private_subnet_ids
 
@@ -133,9 +138,9 @@ module "ngo_rds" {
   subnet_ids = module.network.private_subnet_ids
   vpc_id     = module.network.vpc_id
 
-  allowed_security_group_ids = [
-    module.eks.cluster_security_group_id,
-  ]
+  allowed_security_group_ids = {
+    eks_cluster = module.eks.cluster_security_group_id
+  }
 
   engine_version = "17"
   instance_class = "db.t4g.micro"
@@ -168,9 +173,9 @@ module "donation_rds" {
   subnet_ids = module.network.private_subnet_ids
   vpc_id     = module.network.vpc_id
 
-  allowed_security_group_ids = [
-    module.eks.cluster_security_group_id,
-  ]
+  allowed_security_group_ids = {
+    eks_cluster = module.eks.cluster_security_group_id
+  }
 
   engine_version = "17"
   instance_class = "db.t4g.micro"

@@ -20,6 +20,8 @@ resource "aws_iam_role" "cluster" {
   name               = "${var.cluster_name}-cluster-role"
   assume_role_policy = data.aws_iam_policy_document.cluster_assume_role.json
 
+  count = var.existing_cluster_role_arn == null ? 1 : 0
+
   tags = merge(
     var.tags,
     {
@@ -29,8 +31,9 @@ resource "aws_iam_role" "cluster" {
 }
 
 resource "aws_iam_role_policy_attachment" "cluster" {
+  count      = var.existing_cluster_role_arn == null ? 1 : 0
   policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
-  role       = aws_iam_role.cluster.name
+  role       = aws_iam_role.cluster[0].name
 }
 
 data "aws_iam_policy_document" "node_assume_role" {
@@ -55,6 +58,8 @@ resource "aws_iam_role" "node" {
   name               = "${var.cluster_name}-node-role"
   assume_role_policy = data.aws_iam_policy_document.node_assume_role.json
 
+  count = var.existing_node_role_arn == null ? 1 : 0
+
   tags = merge(
     var.tags,
     {
@@ -64,18 +69,21 @@ resource "aws_iam_role" "node" {
 }
 
 resource "aws_iam_role_policy_attachment" "node_worker" {
+  count      = var.existing_node_role_arn == null ? 1 : 0
   policy_arn = "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
-  role       = aws_iam_role.node.name
+  role       = aws_iam_role.node[0].name
 }
 
 resource "aws_iam_role_policy_attachment" "node_ecr" {
+  count      = var.existing_node_role_arn == null ? 1 : 0
   policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"
-  role       = aws_iam_role.node.name
+  role       = aws_iam_role.node[0].name
 }
 
 resource "aws_iam_role_policy_attachment" "node_cni" {
+  count      = var.existing_node_role_arn == null ? 1 : 0
   policy_arn = "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
-  role       = aws_iam_role.node.name
+  role       = aws_iam_role.node[0].name
 }
 
 resource "aws_kms_key" "eks" {
@@ -100,7 +108,7 @@ resource "aws_kms_alias" "eks" {
 
 resource "aws_eks_cluster" "this" {
   name     = var.cluster_name
-  role_arn = aws_iam_role.cluster.arn
+  role_arn = local.cluster_role_arn
   version  = var.kubernetes_version
 
   access_config {
@@ -148,7 +156,7 @@ resource "aws_eks_cluster" "this" {
 resource "aws_eks_node_group" "this" {
   cluster_name    = aws_eks_cluster.this.name
   node_group_name = "${var.cluster_name}-nodes"
-  node_role_arn   = aws_iam_role.node.arn
+  node_role_arn   = local.node_role_arn
   subnet_ids      = var.subnet_ids
 
   instance_types = var.node_instance_types
@@ -176,4 +184,9 @@ resource "aws_eks_node_group" "this" {
       Name = "${var.cluster_name}-nodes"
     }
   )
+}
+
+locals {
+  cluster_role_arn = var.existing_cluster_role_arn != null ? var.existing_cluster_role_arn : aws_iam_role.cluster[0].arn
+  node_role_arn    = var.existing_node_role_arn != null ? var.existing_node_role_arn : aws_iam_role.node[0].arn
 }

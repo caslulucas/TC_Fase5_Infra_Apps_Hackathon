@@ -36,9 +36,9 @@ variable "vpc_id" {
 }
 
 variable "allowed_security_group_ids" {
-  description = "Security Group IDs allowed to access PostgreSQL."
-  type        = list(string)
-  default     = []
+  description = "Mapa de nomes estáveis para os IDs de Security Groups autorizados a acessar o PostgreSQL."
+  type        = map(string)
+  default     = {}
 }
 
 variable "engine_version" {
