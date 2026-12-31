@@ -135,6 +135,9 @@ module "ngo_rds" {
   subnet_ids = module.network.private_subnet_ids
   vpc_id     = module.network.vpc_id
 
+  snapshot_identifier      = var.dr_rds_snapshots == null ? null : var.dr_rds_snapshots.ngo
+  require_snapshot_restore = var.dr_restore_required
+
   allowed_security_group_ids = {
     eks_cluster = module.eks.cluster_security_group_id
   }
@@ -169,6 +172,9 @@ module "donation_rds" {
 
   subnet_ids = module.network.private_subnet_ids
   vpc_id     = module.network.vpc_id
+
+  snapshot_identifier      = var.dr_rds_snapshots == null ? null : var.dr_rds_snapshots.donation
+  require_snapshot_restore = var.dr_restore_required
 
   allowed_security_group_ids = {
     eks_cluster = module.eks.cluster_security_group_id

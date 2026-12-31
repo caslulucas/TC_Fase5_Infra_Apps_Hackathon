@@ -87,3 +87,26 @@ variable "availability_zones" {
     error_message = "Informe duas zonas distintas da região definida em aws_region."
   }
 }
+
+variable "dr_rds_snapshots" {
+  description = "Identificadores dos snapshots de NGO e Donation já disponíveis na região de DR."
+  type = object({
+    ngo      = string
+    donation = string
+  })
+  default = null
+
+  validation {
+    condition = var.dr_rds_snapshots == null ? true : alltrue([
+      for id in values(var.dr_rds_snapshots) :
+      id == null ? false : trimspace(id) != ""
+    ])
+    error_message = "Ao configurar a restauração, informe os dois snapshots: NGO e Donation."
+  }
+}
+
+variable "dr_restore_required" {
+  description = "Ativa a restauração obrigatória dos bancos no ambiente de DR."
+  type        = bool
+  default     = false
+}

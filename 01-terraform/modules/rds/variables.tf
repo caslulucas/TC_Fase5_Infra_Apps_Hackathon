@@ -113,3 +113,15 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "snapshot_identifier" {
+  description = "Snapshot de origem para restaurar a instância. Null cria um banco novo."
+  type        = string
+  default     = null
+}
+
+variable "require_snapshot_restore" {
+  description = "Exige um snapshot para criar a instância em modo de recuperação."
+  type        = bool
+  default     = false
+}

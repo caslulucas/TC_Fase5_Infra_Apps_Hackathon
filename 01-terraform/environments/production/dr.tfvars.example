@@ -5,6 +5,13 @@ project = "SolidaryTech"
 environment = "DisasterRecovery"
 cost_center = "NGO-Core"
 
+dr_restore_required = true
+
+# dr_rds_snapshots = {
+# ngo = "identificador-do-snapshot-ngo-na-regiao-dr"
+# donation = "identificador-do-snapshot-donation-na-regiao-dr"
+# }
+
 # Preencher apenas na cópia local usada no ensaio:
 # ngo_db_username = "..."
 # donation_db_username = "..."

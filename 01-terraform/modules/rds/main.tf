@@ -37,15 +37,16 @@ resource "aws_vpc_security_group_ingress_rule" "postgresql" {
 }
 
 resource "aws_db_instance" "this" {
-  identifier = var.name
+  identifier          = var.name
+  snapshot_identifier = var.snapshot_identifier
 
   engine         = "postgres"
   engine_version = var.engine_version
   instance_class = var.instance_class
 
-  db_name  = var.database_name
-  username = var.username
-  password = true
+  db_name  = var.snapshot_identifier == null ? var.database_name : null
+  username = var.snapshot_identifier == null ? var.username : null
+  password = var.snapshot_identifier == null ? true : null
   port     = 5432
 
   allocated_storage     = var.allocated_storage
@@ -71,6 +72,15 @@ resource "aws_db_instance" "this" {
 
   copy_tags_to_snapshot = true
 
+  lifecycle {
+    precondition {
+      condition = var.require_snapshot_restore == (
+        var.snapshot_identifier == null ? false : trimspace(var.snapshot_identifier) != ""
+      )
+      error_message = "No modo DR, informe o snapshot de origem. Fora do modo DR, não informe snapshot."
+    }
+  }
+
   tags = merge(
     var.tags,
     {
@@ -78,4 +88,5 @@ resource "aws_db_instance" "this" {
       Database = var.database_name
     }
   )
+
 }
