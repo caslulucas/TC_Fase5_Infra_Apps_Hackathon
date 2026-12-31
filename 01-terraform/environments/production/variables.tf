@@ -73,3 +73,17 @@ variable "enable_github_oidc" {
   default     = true
   nullable    = false
 }
+
+variable "availability_zones" {
+  description = "Duas zonas de disponibilidade da região AWS usada pelo ambiente."
+  type        = list(string)
+  default     = ["us-east-1a", "us-east-1b"]
+  nullable    = false
+
+  validation {
+    condition = length(var.availability_zones) == 2 && length(distinct(var.availability_zones)) == 2 && alltrue([
+      for az in var.availability_zones : can(regex("^${var.aws_region}[a-z]$", az))
+    ])
+    error_message = "Informe duas zonas distintas da região definida em aws_region."
+  }
+}

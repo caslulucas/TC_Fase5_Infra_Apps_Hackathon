@@ -1,0 +1,5 @@
+bucket = "SUBSTITUA_PELO_BUCKET_DE_STATE_DO_DR"
+key = "solidarytech/dr/terraform.tfstate"
+region = "us-west-2"
+use_lockfile = true
+encrypt = true

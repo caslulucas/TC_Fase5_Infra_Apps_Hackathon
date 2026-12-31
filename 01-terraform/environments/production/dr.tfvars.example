@@ -1,0 +1,10 @@
+aws_region = "us-west-2"
+availability_zones = ["us-west-2a", "us-west-2b"]
+
+project = "SolidaryTech"
+environment = "DisasterRecovery"
+cost_center = "NGO-Core"
+
+# Preencher apenas na cópia local usada no ensaio:
+# ngo_db_username = "..."
+# donation_db_username = "..."

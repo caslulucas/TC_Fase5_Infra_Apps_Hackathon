@@ -57,10 +57,7 @@ module "network" {
   name     = local.name_prefix
   vpc_cidr = "10.20.0.0/16"
 
-  availability_zones = [
-    "us-east-1a",
-    "us-east-1b",
-  ]
+  availability_zones = var.availability_zones
 
   public_subnet_cidrs = [
     "10.20.0.0/24",
